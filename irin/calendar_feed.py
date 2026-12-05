@@ -6,6 +6,7 @@ never printed or stored: errors are reported as "calendar 1", "calendar 2", ...
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, tzinfo
+from urllib.parse import urlsplit
 
 import httpx
 import icalendar
@@ -16,10 +17,53 @@ class CalendarError(RuntimeError):
     """A calendar could not be read. The message never contains the feed URL."""
 
 
+# Known calendar hosts, shown instead of the link. Only the host is looked at, never the path.
+_KINDS = (
+    ("calendar.google.com", "Google Calendar"),
+    ("google.com", "Google Calendar"),
+    ("outlook.office365.com", "Outlook"),
+    ("outlook.live.com", "Outlook"),
+    ("outlook.office.com", "Outlook"),
+    ("icloud.com", "iCloud Calendar"),
+    ("fastmail.com", "Fastmail"),
+    ("proton.me", "Proton Calendar"),
+    ("yahoo.com", "Yahoo Calendar"),
+    ("zoho.com", "Zoho Calendar"),
+)
+
+
+def normalize_calendar_url(value: str) -> str | None:
+    """Return a fetchable http(s) link, or None if it is not one. webcal:// becomes https://."""
+    url = (value or "").strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme == "webcal":
+        url = "https" + url[len(parts.scheme):]
+        scheme = "https"
+    if scheme not in ("http", "https") or not parts.hostname or any(c.isspace() for c in url):
+        return None
+    return url
+
+
+def calendar_kind(url: str) -> str:
+    """A friendly name for the calendar provider, from the host only."""
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        host = ""
+    for suffix, kind in _KINDS:
+        if host == suffix or host.endswith("." + suffix):
+            return kind
+    return "iCal link"
+
+
 def fetch_ics(url: str, label: str = "calendar", timeout: float = 20.0) -> str:
     try:
         response = httpx.get(url, timeout=timeout, follow_redirects=True)
-    except httpx.HTTPError as exc:
+    except Exception as exc:  # noqa: BLE001 - httpx.InvalidURL is not an HTTPError
         # httpx error messages include the URL, so only the error type is kept.
         raise CalendarError(f"{label}: network error ({type(exc).__name__})") from None
     if response.status_code != 200:

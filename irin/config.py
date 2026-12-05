@@ -1,12 +1,20 @@
-"""Settings for Irin, read from environment variables (and a local .env file)."""
+"""Infrastructure settings for Irin, read from environment variables.
+
+Only infrastructure lives here: where MongoDB and Ollama are, the database name, the
+address the API listens on and which browser origins may change data. Everything personal
+(calendars, location, time zone, model, language, ...) is stored in MongoDB; see
+`irin.settings` and `irin.defaults`.
+
+This module does not read `.env` by itself. `python -m irin` loads it for runs on the host;
+inside Docker, Compose passes the variables in.
+"""
+from __future__ import annotations
+
 import os
-from dataclasses import dataclass
-from pathlib import Path
+from dataclasses import dataclass, field
+from typing import Mapping
 
-from dotenv import load_dotenv
-
-# Load .env from the repository root if it exists. Real environment variables win.
-load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
+DEFAULT_ALLOWED_ORIGINS = "http://127.0.0.1:8080,http://localhost:8080"
 
 
 def ollama_url(raw: str | None) -> str:
@@ -34,32 +42,29 @@ def ollama_url(raw: str | None) -> str:
     return f"{scheme}://{host}:{port or '11434'}"
 
 
+def _origins(raw: str | None) -> tuple[str, ...]:
+    value = raw if raw is not None and raw.strip() else DEFAULT_ALLOWED_ORIGINS
+    return tuple(o.strip().rstrip("/") for o in value.split(",") if o.strip())
+
+
 @dataclass(frozen=True)
-class Settings:
-    mongodb_uri: str = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-    db_name: str = os.getenv("IRIN_DB", "irin")
-    # The instruct variant answers directly. Plain "qwen3:4b" is the Thinking variant,
-    # which always writes a long hidden reasoning step first (several times slower).
-    model: str = os.getenv("IRIN_MODEL", "qwen3:4b-instruct")
-    # IRIN_OLLAMA_HOST wins; otherwise reuse Ollama's own OLLAMA_HOST setting.
-    ollama_host: str = ollama_url(os.getenv("IRIN_OLLAMA_HOST") or os.getenv("OLLAMA_HOST"))
-    user_name: str = os.getenv("IRIN_USER_NAME", "")
-    max_tool_rounds: int = int(os.getenv("IRIN_MAX_TOOL_ROUNDS", "5"))
-    # Context window in tokens. Ollama's default (4096) fills up after a few tool calls,
-    # and then it silently drops the oldest text, including Irin's instructions.
-    num_ctx: int = int(os.getenv("IRIN_NUM_CTX", "8192"))
-    # How many recent chat messages to send with each request.
-    history_messages: int = int(os.getenv("IRIN_HISTORY_MESSAGES", "24"))
+class InfraConfig:
+    mongodb_uri: str = "mongodb://localhost:27017"
+    db_name: str = "irin"
+    ollama_host: str = "http://127.0.0.1:11434"
+    allowed_origins: tuple[str, ...] = field(default_factory=lambda: _origins(None))
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
 
-    # Morning brief.
-    # Secret iCal links (comma-separated). Treat them like passwords: keep them in .env only.
-    calendar_ics_urls: tuple = tuple(
-        u.strip() for u in os.getenv("IRIN_CALENDAR_ICS_URLS", "").split(",") if u.strip()
-    )
-    weather_lat: str = os.getenv("IRIN_WEATHER_LAT", "")
-    weather_lon: str = os.getenv("IRIN_WEATHER_LON", "")
-    weather_place: str = os.getenv("IRIN_WEATHER_PLACE", "")
-    language: str = os.getenv("IRIN_LANGUAGE", "English")
-
-
-settings = Settings()
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "InfraConfig":
+        env = os.environ if environ is None else environ
+        return cls(
+            mongodb_uri=env.get("MONGODB_URI") or "mongodb://localhost:27017",
+            db_name=env.get("IRIN_DB") or "irin",
+            # IRIN_OLLAMA_HOST wins; otherwise reuse Ollama's own OLLAMA_HOST setting.
+            ollama_host=ollama_url(env.get("IRIN_OLLAMA_HOST") or env.get("OLLAMA_HOST")),
+            allowed_origins=_origins(env.get("IRIN_ALLOWED_ORIGINS")),
+            api_host=env.get("IRIN_API_HOST") or "127.0.0.1",
+            api_port=int(env.get("IRIN_API_PORT") or 8000),
+        )

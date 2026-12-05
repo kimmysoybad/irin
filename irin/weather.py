@@ -1,12 +1,14 @@
-"""Today's weather from Open-Meteo (free, no account or API key).
+"""Today's weather and place search from Open-Meteo (free, no account or API key).
 
-Only the configured latitude and longitude are sent.
+The forecast request sends only the configured latitude and longitude.
+The place search sends only the typed name.
 """
 from __future__ import annotations
 
 import httpx
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 
 # WMO weather interpretation codes used by Open-Meteo.
 WMO_CODES = {
@@ -72,3 +74,27 @@ def format_weather(weather: dict, place: str = "") -> str:
     if weather.get("rain_chance_pct") is not None:
         parts.append(f"{weather['rain_chance_pct']}% chance of rain")
     return ", ".join(parts)
+
+
+def parse_places(data: dict) -> list[dict]:
+    """Turn an Open-Meteo geocoding response into a short list of places."""
+    places = []
+    for r in (data or {}).get("results") or []:
+        if r.get("latitude") is None or r.get("longitude") is None:
+            continue
+        places.append({
+            "name": r.get("name") or "",
+            "country": r.get("country") or "",
+            "admin": r.get("admin1") or "",
+            "lat": r["latitude"],
+            "lon": r["longitude"],
+            "timezone": r.get("timezone") or None,
+        })
+    return places
+
+
+def search_places(name: str, count: int = 8, timeout: float = 10.0) -> list[dict]:
+    params = {"name": name, "count": count, "language": "en", "format": "json"}
+    response = httpx.get(GEOCODING_URL, params=params, timeout=timeout)
+    response.raise_for_status()
+    return parse_places(response.json())

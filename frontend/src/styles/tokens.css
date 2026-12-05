@@ -1,0 +1,254 @@
+/*
+ * Irin design tokens. Owner: senior web designer. Source of truth: team/DESIGN.md.
+ *
+ * Direction: "the morning letter". Warm paper, dark ink, one clay accent.
+ *
+ * Theme rules:
+ *   - Light values live on :root.
+ *   - Dark follows the OS (prefers-color-scheme) unless <html data-theme="light"> forces light.
+ *   - <html data-theme="dark"> forces dark. data-theme is a hook only; there is no theme picker.
+ *
+ * Fonts are self-hosted with Fontsource. Import these once in the app entry (main.jsx), before this file:
+ *   import "@fontsource-variable/newsreader/opsz.css";        // opsz + wght axes
+ *   import "@fontsource-variable/newsreader/opsz-italic.css";
+ *   import "@fontsource-variable/figtree";
+ *   import "@fontsource-variable/jetbrains-mono";
+ * opsz.css carries the opsz and wght axes (checked for v5.3.0). The plain import has wght only.
+ *
+ * Components must use the semantic tokens (--color-*, --space-*, ...), never raw hex values.
+ * Contrast ratios for every text/background pair are listed in team/DESIGN.md section 3.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* ---------- Color: surfaces ---------- */
+  --color-bg: #F6F1E8;              /* page: warm paper */
+  --color-surface: #FFFCF6;         /* sheets: brief card, task list, dialogs, inputs */
+  --color-surface-sunken: #EDE6DA;  /* wells: composer tray, skeletons, code in tool chips */
+  --color-user-bubble: #ECE4D6;     /* the user's chat bubble */
+  --color-overlay: rgb(34 30 25 / 0.45); /* scrim behind dialogs */
+
+  /* ---------- Color: text ---------- */
+  --color-text: #221E19;            /* ink. 14.7:1 on bg */
+  --color-text-muted: #5C5348;      /* secondary text. 6.7:1 on bg */
+  --color-text-subtle: #6F6559;     /* meta, placeholders. 5.1:1 on bg */
+
+  /* ---------- Color: lines ---------- */
+  --color-border: #E1D8C9;          /* decorative dividers only */
+  --color-border-strong: #8C8172;   /* input and control outlines. 3.4:1 on bg (non-text 3:1) */
+
+  /* ---------- Color: accent (clay) ---------- */
+  --color-accent: #9A4A1F;          /* primary buttons, links, active nav. 5.5:1 on bg */
+  --color-accent-hover: #7F3C18;
+  --color-accent-active: #6A3214;
+  --color-on-accent: #FFFFFF;       /* 6.2:1 on accent */
+  --color-accent-soft: #F4E4D6;     /* selected nav pill, selected filter tab, tool chip */
+  --color-accent-ink: #7A3A16;      /* text on accent-soft. 6.9:1 */
+
+  /* ---------- Color: status ---------- */
+  --color-success: #2F6B3F;         /* done, "up" */
+  --color-success-soft: #E3EEDF;
+  --color-on-success: #FFFFFF;
+  --color-warning: #8A5300;         /* due today, fallback brief, "not set" */
+  --color-warning-soft: #F7E9CF;
+  --color-danger: #A3173F;          /* overdue, down, errors, delete. Crimson, kept apart from the clay accent */
+  --color-danger-hover: #86102F;
+  --color-danger-soft: #F7E1E6;
+  --color-on-danger: #FFFFFF;       /* 7.6:1 on danger */
+  --color-info: #2B5C7E;            /* neutral notices, "thinking" */
+  --color-info-soft: #E0EBF2;
+
+  /* ---------- Focus ---------- */
+  --color-focus: #9A4A1F;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring: 0 0 0 var(--focus-ring-offset) var(--color-bg),
+                0 0 0 calc(var(--focus-ring-offset) + var(--focus-ring-width)) var(--color-focus);
+
+  /* ---------- Typography ---------- */
+  --font-serif: "Newsreader Variable", "Iowan Old Style", "Charter", "Georgia", serif;
+  --font-sans: "Figtree Variable", system-ui, -apple-system, "Segoe UI", "Roboto", "Helvetica Neue", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", "Consolas", monospace;
+
+  --text-xs: 0.8125rem;   /* 13px: chip meta, timestamps */
+  --text-sm: 0.875rem;    /* 14px: labels, helper text, nav labels on phone */
+  --text-base: 1rem;      /* 16px: body, inputs (never smaller on phone) */
+  --text-md: 1.125rem;    /* 18px: chat bubbles, brief on phone */
+  --text-lg: 1.25rem;     /* 20px: brief on desktop, section titles */
+  --text-xl: 1.5rem;      /* 24px: page titles on phone */
+  --text-2xl: 2rem;       /* 32px: page titles on desktop */
+  --text-display: clamp(2rem, 1.4rem + 2.6vw, 3rem); /* Today's date line */
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65; /* brief text */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --tracking-tight: -0.015em;  /* serif display */
+  --tracking-normal: 0;
+  --tracking-wide: 0.06em;     /* small uppercase eyebrow labels */
+
+  --measure: 62ch;             /* max line length for brief and chat */
+
+  /* ---------- Spacing (4px base) ---------- */
+  --space-0: 0;
+  --space-1: 0.25rem;  /* 4 */
+  --space-2: 0.5rem;   /* 8 */
+  --space-3: 0.75rem;  /* 12 */
+  --space-4: 1rem;     /* 16 */
+  --space-5: 1.25rem;  /* 20 */
+  --space-6: 1.5rem;   /* 24 */
+  --space-8: 2rem;     /* 32 */
+  --space-10: 2.5rem;  /* 40 */
+  --space-12: 3rem;    /* 48 */
+  --space-16: 4rem;    /* 64 */
+
+  /* ---------- Sizing ---------- */
+  --touch-target: 44px;         /* minimum hit area for anything clickable */
+  --control-height: 44px;       /* buttons, inputs, selects */
+  --control-height-sm: 36px;    /* desktop-only compact buttons; hit area still padded to 44px */
+  --rail-width: 232px;          /* desktop side rail */
+  --tabbar-height: 64px;        /* phone bottom tab bar, excluding safe area */
+  --content-max: 720px;         /* main column on Today, Chat, Status, Settings */
+  --content-max-wide: 880px;    /* Tasks */
+
+  /* ---------- Radius ---------- */
+  --radius-xs: 4px;    /* tags, focus-hugging */
+  --radius-sm: 8px;    /* inputs, buttons, chips */
+  --radius-md: 12px;   /* cards, list containers, toasts */
+  --radius-lg: 20px;   /* dialogs, chat bubbles */
+  --radius-pill: 999px;/* filter tabs, status dots, toggles */
+
+  /* ---------- Elevation (warm, low) ---------- */
+  --shadow-1: 0 1px 2px rgb(60 45 30 / 0.06), 0 1px 1px rgb(60 45 30 / 0.04);
+  --shadow-2: 0 4px 12px rgb(60 45 30 / 0.08), 0 1px 3px rgb(60 45 30 / 0.06);
+  --shadow-3: 0 16px 40px rgb(60 45 30 / 0.16), 0 2px 6px rgb(60 45 30 / 0.08);
+
+  /* ---------- Motion ---------- */
+  --duration-instant: 80ms;   /* press feedback */
+  --duration-fast: 140ms;     /* hover, color, toggles */
+  --duration-base: 200ms;     /* menus, chips expanding, toasts in */
+  --duration-slow: 280ms;     /* dialogs, page content entering */
+  --duration-exit: 120ms;     /* everything leaving: exits are faster than entrances */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);       /* entering, expanding */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);    /* moving on screen */
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);        /* leaving */
+  --pulse-duration: 1600ms;  /* skeleton shimmer and "thinking" dots */
+
+  /* ---------- Layers ---------- */
+  --z-nav: 10;
+  --z-sticky: 20;
+  --z-overlay: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+}
+
+/* ---------- Dark: follows the OS unless light is forced ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-bg: #171512;
+    --color-surface: #211E1A;
+    --color-surface-sunken: #110F0D;
+    --color-user-bubble: #2C2822;
+    --color-overlay: rgb(0 0 0 / 0.6);
+
+    --color-text: #EEE7DB;
+    --color-text-muted: #B7AD9F;
+    --color-text-subtle: #A0968A;
+
+    --color-border: #3A342D;
+    --color-border-strong: #7D7366;
+
+    --color-accent: #E59A68;
+    --color-accent-hover: #F0B088;
+    --color-accent-active: #F5C2A0;
+    --color-on-accent: #1C0F09;
+    --color-accent-soft: #3A2618;
+    --color-accent-ink: #F3BE98;
+
+    --color-success: #8FCB9C;
+    --color-success-soft: #1E2E22;
+    --color-on-success: #0F1A12;
+    --color-warning: #E9B85F;
+    --color-warning-soft: #33270F;
+    --color-danger: #F38BA6;
+    --color-danger-hover: #F7A9BC;
+    --color-danger-soft: #3D1C25;
+    --color-on-danger: #1F0A10;
+    --color-info: #8EBEDF;
+    --color-info-soft: #18283A;
+
+    --color-focus: #E59A68;
+
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+    --shadow-3: 0 16px 40px rgb(0 0 0 / 0.6);
+  }
+}
+
+/* ---------- Dark: forced ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #171512;
+  --color-surface: #211E1A;
+  --color-surface-sunken: #110F0D;
+  --color-user-bubble: #2C2822;
+  --color-overlay: rgb(0 0 0 / 0.6);
+
+  --color-text: #EEE7DB;
+  --color-text-muted: #B7AD9F;
+  --color-text-subtle: #A0968A;
+
+  --color-border: #3A342D;
+  --color-border-strong: #7D7366;
+
+  --color-accent: #E59A68;
+  --color-accent-hover: #F0B088;
+  --color-accent-active: #F5C2A0;
+  --color-on-accent: #1C0F09;
+  --color-accent-soft: #3A2618;
+  --color-accent-ink: #F3BE98;
+
+  --color-success: #8FCB9C;
+  --color-success-soft: #1E2E22;
+  --color-on-success: #0F1A12;
+  --color-warning: #E9B85F;
+  --color-warning-soft: #33270F;
+  --color-danger: #F38BA6;
+  --color-danger-hover: #F7A9BC;
+  --color-danger-soft: #3D1C25;
+  --color-on-danger: #1F0A10;
+  --color-info: #8EBEDF;
+  --color-info-soft: #18283A;
+
+  --color-focus: #E59A68;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-3: 0 16px 40px rgb(0 0 0 / 0.6);
+}
+
+/* ---------- Light: forced (explicit, so the intent is readable) ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* ---------- Reduced motion: no movement, near-instant changes ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0ms;
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --duration-exit: 0ms;
+    --pulse-duration: 0ms; /* components must also stop shimmer/dot loops, see DESIGN.md section 6 */
+  }
+}

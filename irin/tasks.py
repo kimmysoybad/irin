@@ -3,11 +3,13 @@
 Each task gets a short integer `task_id` (1, 2, 3, ...) in addition to MongoDB's `_id`.
 Small models handle "complete task 3" far better than a 24-character ObjectId.
 Dates are stored as "YYYY-MM-DD" strings, which sort correctly and are easy for the model to read.
+"Today" (for 'today', 'tomorrow', overdue and due-today) is the date in the store's time zone,
+which the app sets from the user's settings, never the container clock.
 """
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, tzinfo
 
 from pymongo import ASCENDING, MongoClient, ReturnDocument
 from pymongo.collection import Collection
@@ -74,12 +76,21 @@ def _public(doc: dict) -> dict:
 
 
 class TaskStore:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, tz: tzinfo | None = None, ensure_indexes: bool = True):
         self.db = db
+        self.tz = tz
         self.tasks: Collection = db["tasks"]
         self.counters: Collection = db["counters"]
+        if ensure_indexes:
+            self.ensure_indexes()
+
+    def ensure_indexes(self) -> None:
         self.tasks.create_index([("task_id", ASCENDING)], unique=True)
         self.tasks.create_index([("status", ASCENDING), ("due", ASCENDING)])
+
+    def today(self) -> date:
+        """Today's date in the store's time zone (the system's local date if none is set)."""
+        return datetime.now(self.tz).date() if self.tz is not None else date.today()
 
     @classmethod
     def connect(cls, uri: str, db_name: str, timeout_ms: int = 3000) -> "TaskStore":
@@ -104,7 +115,7 @@ class TaskStore:
         doc = {
             "task_id": self._next_id(),
             "title": title,
-            "due": parse_due(due),
+            "due": parse_due(due, self.today()),
             "priority": parse_priority(priority),
             "status": "open",
             "notes": (notes or "").strip() or None,
@@ -121,9 +132,9 @@ class TaskStore:
             raise TaskError("status must be 'open', 'done' or 'all'")
         query: dict = {} if status == "all" else {"status": status}
         if overdue:
-            query["due"] = {"$lt": date.today().isoformat()}
+            query["due"] = {"$lt": self.today().isoformat()}
         elif due is not None:
-            parsed = parse_due(due)
+            parsed = parse_due(due, self.today())
             if parsed is not None:
                 query["due"] = parsed
         # Tasks with a due date first (soonest first), then tasks without one.
@@ -156,7 +167,7 @@ class TaskStore:
         if title is not None and str(title).strip():
             changes["title"] = str(title).strip()
         if due is not None:
-            changes["due"] = parse_due(due)
+            changes["due"] = parse_due(due, self.today())
         if priority is not None and str(priority).strip():
             changes["priority"] = parse_priority(priority)
         if notes is not None:
@@ -166,6 +177,29 @@ class TaskStore:
         doc = self.tasks.find_one_and_update(
             {"task_id": task_id}, {"$set": changes}, return_document=ReturnDocument.AFTER
         )
+        if doc is None:
+            raise TaskError(f"no task with task_id {task_id}")
+        return _public(doc)
+
+    def reopen(self, task_id) -> dict:
+        """Turn a done task back into an open one (web app only, not a chat tool)."""
+        task_id = parse_task_id(task_id)
+        doc = self.tasks.find_one_and_update(
+            {"task_id": task_id},
+            {"$set": {"status": "open", "completed_at": None}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if doc is None:
+            raise TaskError(f"no task with task_id {task_id}")
+        return _public(doc)
+
+    def delete(self, task_id) -> dict:
+        """Remove a task for good (web app only, not a chat tool).
+
+        The counter is not touched, so a deleted task_id is never reused.
+        """
+        task_id = parse_task_id(task_id)
+        doc = self.tasks.find_one_and_delete({"task_id": task_id})
         if doc is None:
             raise TaskError(f"no task with task_id {task_id}")
         return _public(doc)

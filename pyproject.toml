@@ -1,11 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "irin"
 version = "0.1.0"
 description = "A local, private personal assistant built on an open model running in Ollama."
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
     "ollama>=0.6",
     "pymongo>=4.10",
     "python-dotenv>=1.0",
@@ -15,6 +21,16 @@ dependencies = [
     "tzdata",
 ]
 
+[project.scripts]
+irin = "irin.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["irin*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+filterwarnings = [
+    # Starlette suggests httpx2 for its TestClient; httpx still works.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

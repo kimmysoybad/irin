@@ -1,15 +1,62 @@
-# Optional: run MongoDB in Docker instead of installing it.
-#   docker compose up -d
-# The port is bound to 127.0.0.1 only, so MongoDB is not reachable from other machines.
+# Irin: MongoDB, the API (with the morning-brief scheduler) and the web app.
+#
+#   docker compose up --build -d      then open http://127.0.0.1:8080
+#
+# Every published port is bound to 127.0.0.1, so nothing is reachable from other machines.
+# Ollama runs on the host; the backend reaches it at host.docker.internal:11434.
+name: irin
+
 services:
   mongodb:
-    image: mongo:8
-    container_name: irin-mongodb
+    image: mongo:8.0
     restart: unless-stopped
     ports:
-      - "127.0.0.1:27017:27017"
+      # Localhost only, for MongoDB Compass and the host-side tests. Change with IRIN_MONGO_PORT.
+      - "127.0.0.1:${IRIN_MONGO_PORT:-27017}:27017"
     volumes:
       - irin-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # These win over any old localhost values still in .env.
+      MONGODB_URI: mongodb://mongodb:27017
+      IRIN_OLLAMA_HOST: http://host.docker.internal:11434
+      IRIN_API_HOST: 0.0.0.0
+      IRIN_API_PORT: "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    # Not published: only the frontend (nginx) talks to it, on the internal network.
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   irin-mongo-data:

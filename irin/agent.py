@@ -3,16 +3,19 @@
 One user message can take several rounds:
     user -> model -> tool call -> tool result -> model -> ... -> final text answer
 The loop is capped (max_tool_rounds) so a confused model cannot loop forever.
+The conversation is kept in a history object: `ChatStore` (MongoDB) in the app,
+`MemoryHistory` in tests.
 """
 from __future__ import annotations
 
 import re
-from datetime import datetime
-from typing import Callable
+from typing import Callable, Protocol
 
 from ollama import Client
 
-from .config import Settings
+from .chat_store import MemoryHistory
+from .defaults import CHAT_TIMEOUT_SECONDS
+from .settings import Settings
 from .tools import TOOL_SCHEMAS, ToolRunner
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
@@ -51,29 +54,49 @@ Rules:
 - Due dates: pass 'today', 'tomorrow' or YYYY-MM-DD. Work out dates like "Friday" from the current date above.
 - After a tool runs, confirm what changed in one short sentence.
 - If a tool returns an error, fix the arguments and try again, or ask the user.
-- Reply in the same language the user writes in."""
+- Reply in {language}, unless the user asks for another language."""
 
 ToolCallback = Callable[[str, dict, str], None]
+
+
+class History(Protocol):
+    def append(self, message: dict) -> dict: ...
+    def recent(self, n: int) -> list[dict]: ...
+    def clear(self) -> int: ...
 
 
 def _role(msg) -> str:
     return msg.get("role", "") if isinstance(msg, dict) else getattr(msg, "role", "")
 
 
+def to_model_message(msg: dict) -> dict:
+    """Neutral stored message -> Ollama chat message."""
+    out = {"role": msg["role"], "content": msg.get("content") or ""}
+    if msg["role"] == "assistant" and msg.get("tool_calls"):
+        out["tool_calls"] = [
+            {"function": {"name": c["name"], "arguments": dict(c.get("arguments") or {})}}
+            for c in msg["tool_calls"]
+        ]
+    if msg["role"] == "tool":
+        out["tool_name"] = msg.get("tool_name") or ""
+    return out
+
+
 class Agent:
-    def __init__(self, runner: ToolRunner, settings: Settings):
+    def __init__(self, runner: ToolRunner, settings: Settings, client=None, history: History | None = None):
         self.runner = runner
         self.settings = settings
-        self.client = Client(host=settings.ollama_host)
-        self.history: list = []
+        self.client = client or Client(host=settings.ollama_host, timeout=CHAT_TIMEOUT_SECONDS)
+        self.history: History = history if history is not None else MemoryHistory()
 
     def reset(self) -> None:
-        self.history = []
+        self.history.clear()
 
     def _system_message(self) -> dict:
-        now = datetime.now().astimezone().strftime("%A %Y-%m-%d %H:%M (UTC%z)")
+        # The configured time zone, never the machine's clock zone.
+        now = self.settings.now().strftime("%A %Y-%m-%d %H:%M (UTC%z)")
         user_part = f" for {self.settings.user_name}" if self.settings.user_name else ""
-        content = SYSTEM_PROMPT.format(now=now, user_part=user_part)
+        content = SYSTEM_PROMPT.format(now=now, user_part=user_part, language=self.settings.language)
         model = self.settings.model.lower()
         if "qwen3" in model and "instruct" not in model:
             # Soft switch that asks hybrid Qwen3 models to skip their reasoning step.
@@ -83,22 +106,24 @@ class Agent:
 
     def _recent_history(self) -> list:
         """The last N messages, starting at a user message so tool results keep their call."""
-        recent = self.history[-self.settings.history_messages:]
+        recent = self.history.recent(self.settings.history_messages)
         for i, msg in enumerate(recent):
             if _role(msg) == "user":
                 return recent[i:]
         return recent
 
     def chat(self, user_text: str, on_tool: ToolCallback | None = None) -> str:
+        if not self.settings.model:
+            raise RuntimeError("no model is chosen yet: pick one in Settings")
         self.history.append({"role": "user", "content": user_text})
         for _ in range(self.settings.max_tool_rounds + 1):
             response = self.client.chat(
                 model=self.settings.model,
                 # The system prompt is rebuilt every call so the date and time stay current.
-                messages=[self._system_message(), *self._recent_history()],
+                messages=[self._system_message(), *(to_model_message(m) for m in self._recent_history())],
                 tools=TOOL_SCHEMAS,
                 think=False,
-                options={"temperature": 0.2, "num_ctx": self.settings.num_ctx},
+                options={"temperature": self.settings.temperature, "num_ctx": self.settings.num_ctx},
             )
             message = response.message
             calls = unique_tool_calls(message.tool_calls)
@@ -106,15 +131,17 @@ class Agent:
             # Store the cleaned message, so old reasoning text does not fill the context.
             stored = {"role": "assistant", "content": reply}
             if calls:
-                stored["tool_calls"] = calls
+                stored["tool_calls"] = [
+                    {"name": c.function.name, "arguments": dict(c.function.arguments or {})} for c in calls
+                ]
             self.history.append(stored)
             if not calls:
                 return reply
-            for call in calls:
-                name = call.function.name
-                args = dict(call.function.arguments or {})
-                result = self.runner.run(name, args)
+            for call in stored["tool_calls"]:
+                result = self.runner.run(call["name"], call["arguments"])
                 if on_tool:
-                    on_tool(name, args, result)
-                self.history.append({"role": "tool", "content": result, "tool_name": name})
-        return "Sorry, I got stuck using my tools. Could you rephrase that?"
+                    on_tool(call["name"], call["arguments"], result)
+                self.history.append({"role": "tool", "content": result, "tool_name": call["name"]})
+        reply = "Sorry, I got stuck using my tools. Could you rephrase that?"
+        self.history.append({"role": "assistant", "content": reply})
+        return reply

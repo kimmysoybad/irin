@@ -3,6 +3,7 @@
 Each source (tasks, weather, calendar) is collected separately, so one failing source
 becomes a short "unavailable" note instead of breaking the whole brief. If the model
 cannot be reached, a plain-text brief is built from the same facts, so a brief always exists.
+Every date and time here is in the time zone from the user's settings.
 """
 from __future__ import annotations
 
@@ -12,10 +13,12 @@ from typing import Callable
 from ollama import Client
 from pymongo import ASCENDING
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from .agent import clean_reply
 from .calendar_feed import CalendarError, events_for_day, fetch_ics, format_event
-from .config import Settings
+from .defaults import CHAT_TIMEOUT_SECONDS
+from .settings import Settings
 from .tasks import TaskStore
 from .weather import fetch_weather, format_weather
 
@@ -95,8 +98,11 @@ def collect_facts(
     # Calendar (each feed separately; the URL itself is never shown)
     if settings.calendar_ics_urls:
         tz = now.tzinfo
+        labels = settings.calendar_labels
         for i, url in enumerate(settings.calendar_ics_urls, start=1):
             label = f"calendar {i}" if len(settings.calendar_ics_urls) > 1 else "calendar"
+            if i <= len(labels) and labels[i - 1]:
+                label = f"calendar '{labels[i - 1]}'"
             try:
                 facts["events"].extend(events_for_day(ics_fn(url, label), today, tz))
             except CalendarError:
@@ -162,14 +168,16 @@ def fallback_brief(facts: dict) -> str:
 
 
 def write_with_model(facts: dict, settings: Settings, client: Client | None = None) -> str:
-    client = client or Client(host=settings.ollama_host)
+    if not settings.model:
+        raise RuntimeError("no model is chosen yet")
+    client = client or Client(host=settings.ollama_host, timeout=CHAT_TIMEOUT_SECONDS)
     user_part = f" for {settings.user_name}" if settings.user_name else ""
     prompt = BRIEF_PROMPT.format(user_part=user_part, language=settings.language, facts=facts_to_text(facts))
     response = client.chat(
         model=settings.model,
         messages=[{"role": "user", "content": prompt}],
         think=False,
-        options={"temperature": 0.3, "num_ctx": settings.num_ctx},
+        options={"temperature": settings.temperature, "num_ctx": settings.num_ctx},
     )
     text = clean_reply(response.message.content)
     if not text:
@@ -180,15 +188,21 @@ def write_with_model(facts: dict, settings: Settings, client: Client | None = No
 class BriefStore:
     """Saved briefs, one per local date."""
 
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, ensure_indexes: bool = True):
         self.briefs = db["briefs"]
+        if ensure_indexes:
+            self.ensure_indexes()
+
+    def ensure_indexes(self) -> None:
         self.briefs.create_index([("date", ASCENDING)], unique=True)
 
     def get(self, day: date | str) -> dict | None:
         key = day if isinstance(day, str) else day.isoformat()
         return self.briefs.find_one({"date": key}, {"_id": 0})
 
-    def save(self, day: str, text: str, source: str, model: str | None, facts_text: str) -> dict:
+    def save(self, day: str, text: str, source: str, model: str | None, facts_text: str,
+             overwrite: bool = True) -> dict | None:
+        """Save the day's brief. With overwrite=False an existing brief is kept and None is returned."""
         doc = {
             "date": day,
             "text": text,
@@ -197,17 +211,28 @@ class BriefStore:
             "facts": facts_text,
             "created_at": datetime.now(timezone.utc),
         }
-        self.briefs.replace_one({"date": day}, doc, upsert=True)
+        if overwrite:
+            self.briefs.replace_one({"date": day}, doc, upsert=True)
+        else:
+            try:
+                self.briefs.insert_one(doc)
+            except DuplicateKeyError:
+                return None
         return {k: v for k, v in doc.items() if k != "_id"}
 
 
 def make_brief(store: TaskStore, settings: Settings, now: datetime | None = None,
-               client: Client | None = None, **collect_kwargs) -> dict:
-    """Collect facts, write the brief (model first, plain fallback second) and save it."""
-    now = now or datetime.now().astimezone()
+               client: Client | None = None, overwrite: bool = True, **collect_kwargs) -> dict | None:
+    """Collect facts, write the brief (model first, plain fallback second) and save it.
+
+    With overwrite=False (the scheduler) an existing brief for the day is never replaced,
+    and None is returned if one appeared meanwhile.
+    """
+    now = now or settings.now()
     facts = collect_facts(store, settings, now, **collect_kwargs)
     try:
         text, source, model = write_with_model(facts, settings, client), "model", settings.model
     except Exception:  # noqa: BLE001 - Ollama down, model missing, timeout...
         text, source, model = fallback_brief(facts), "fallback", None
-    return BriefStore(store.db).save(facts["date"], text, source, model, facts_to_text(facts))
+    return BriefStore(store.db).save(
+        facts["date"], text, source, model, facts_to_text(facts), overwrite=overwrite)
