@@ -24,6 +24,8 @@ Write today's morning brief in {language}, to be read aloud.
 
 Rules:
 - Use ONLY the facts below. Never invent events, tasks, times or weather.
+- A task is overdue only if it is listed under "Overdue tasks".
+- No remarks about the facts themselves (such as "the report is reliable" or "no other updates").
 - Start with a short greeting that fits the time of day, then weather, then today's events
   in time order, then tasks (overdue and due today first).
 - End with one practical suggestion for what to do first.
