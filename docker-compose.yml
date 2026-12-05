@@ -1,0 +1,15 @@
+# Optional: run MongoDB in Docker instead of installing it.
+#   docker compose up -d
+# The port is bound to 127.0.0.1 only, so MongoDB is not reachable from other machines.
+services:
+  mongodb:
+    image: mongo:8
+    container_name: irin-mongodb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - irin-mongo-data:/data/db
+
+volumes:
+  irin-mongo-data:

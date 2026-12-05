@@ -1,0 +1,12 @@
+[project]
+name = "irin"
+version = "0.1.0"
+description = "A local, private personal assistant built on an open model running in Ollama."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["ollama>=0.6", "pymongo>=4.10", "python-dotenv>=1.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
