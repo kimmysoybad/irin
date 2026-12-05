@@ -5,7 +5,15 @@ description = "A local, private personal assistant built on an open model runnin
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-dependencies = ["ollama>=0.6", "pymongo>=4.10", "python-dotenv>=1.0"]
+dependencies = [
+    "ollama>=0.6",
+    "pymongo>=4.10",
+    "python-dotenv>=1.0",
+    "httpx>=0.27",
+    "icalendar>=6.0",
+    "recurring-ical-events>=3.0",
+    "tzdata",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

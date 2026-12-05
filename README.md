@@ -6,12 +6,12 @@ Nothing leaves your computer: the model, the database and the app all run locall
 
 ## Status
 
-**Phase 1: text agent with task tools.** Chat with Irin in the terminal; it adds, lists, updates and completes tasks by calling tools.
+**Phase 2: morning brief.** Chat with Irin in the terminal (it adds, lists, updates and completes tasks by calling tools), and get a short morning brief built from your tasks, your calendar and the weather.
 
 Roadmap:
 
-1. ~~Text agent with task tools~~ (this release)
-2. Morning brief (tasks, calendar, weather) on a schedule
+1. ~~Text agent with task tools~~
+2. ~~Morning brief (tasks, calendar, weather) on a schedule~~ (this release)
 3. Voice: speech-to-text (Whisper) and text-to-speech
 4. Desktop app
 5. Mobile access over a private network
@@ -73,7 +73,48 @@ you> add buy milk for today and finish the report by Friday, high priority
 irin> Added "Buy milk" for today and "Finish the report" for Friday (high priority).
 ```
 
-Commands: `/tasks` shows open tasks, `/reset` clears the chat, `/quit` exits. Add `--quiet` to hide tool calls.
+Commands: `/brief` makes a fresh brief, `/tasks` shows open tasks, `/reset` clears the chat, `/quit` exits. Add `--quiet` to hide tool calls.
+
+## Morning brief
+
+When Irin starts, it shows today's brief, and makes it first if it does not exist yet:
+
+```
+=== Brief for 2026-12-07 ===
+Good morning. Partly cloudy in Jakarta, 26°C, 20% chance of rain. You have a call with the
+New York team at 08:00, then the team standup at 10:00 and the dentist at 15:00. The
+electricity bill is overdue, and the client invoice is due today (high priority).
+First, send the invoice to the client.
+```
+
+The brief is built in two steps:
+
+1. **Collect facts** from each source separately ([`irin/brief.py`](irin/brief.py)): open tasks (overdue, due today, due this week), today's calendar events ([`irin/calendar_feed.py`](irin/calendar_feed.py)) and the weather ([`irin/weather.py`](irin/weather.py)). A source that fails is reported as "unavailable" instead of breaking the brief.
+2. **Write the brief** with the model, using only those facts. If Ollama is not reachable, a plain-text brief is built from the same facts, so there is always a brief.
+
+Briefs are saved in MongoDB, one per day.
+
+```powershell
+python -m irin brief               # make today's brief now
+python -m irin brief --if-missing  # only if today's brief does not exist yet
+```
+
+**Calendar:** put your calendar's secret iCal address in `IRIN_CALENDAR_ICS_URLS` in `.env`. In Google Calendar: *Settings › your calendar › Integrate calendar › Secret address in iCal format*. Anyone with this link can read your calendar, so keep it only in `.env` (it is gitignored, and Irin never prints or logs it). If it leaks, reset it on the same settings page. Google's iCal feed can lag behind recent edits by a few hours.
+
+**Weather:** set `IRIN_WEATHER_LAT`, `IRIN_WEATHER_LON` and `IRIN_WEATHER_PLACE`. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no key); only the coordinates are sent.
+
+### Run it every morning (Windows)
+
+```powershell
+.\scripts\register-schedule.ps1 -MongoHome <mongodb folder> -DataDir <data folder> -Time 07:00
+```
+
+This registers two scheduled tasks for your user (no admin, no stored password):
+
+- **Irin MongoDB**: starts MongoDB hidden when you log in.
+- **Irin Morning Brief**: makes the brief daily at 07:00. If the PC was off, it runs at your next login. It waits up to 3 minutes for MongoDB and Ollama, and logs to `logs/brief.log`.
+
+Ollama must start at login too (the Ollama app does this by default). Remove the tasks with `.\scripts\register-schedule.ps1 -Unregister`.
 
 ## Configuration
 
@@ -88,6 +129,10 @@ Set in `.env` or as environment variables:
 | `IRIN_HISTORY_MESSAGES` | `24` | Recent chat messages sent with each request |
 | `IRIN_OLLAMA_HOST` | `OLLAMA_HOST`, else `http://127.0.0.1:11434` | Ollama server to connect to (`0.0.0.0` is mapped to `127.0.0.1`) |
 | `IRIN_USER_NAME` | (empty) | Your name, so Irin can address you |
+| `IRIN_LANGUAGE` | `English` | Language of the morning brief |
+| `IRIN_CALENDAR_ICS_URLS` | (empty) | Secret iCal links, comma-separated |
+| `IRIN_WEATHER_PLACE` | (empty) | Place name shown in the brief |
+| `IRIN_WEATHER_LAT`, `IRIN_WEATHER_LON` | (empty) | Coordinates for the weather |
 
 ## Tests
 

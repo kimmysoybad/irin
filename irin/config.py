@@ -51,5 +51,15 @@ class Settings:
     # How many recent chat messages to send with each request.
     history_messages: int = int(os.getenv("IRIN_HISTORY_MESSAGES", "24"))
 
+    # Morning brief.
+    # Secret iCal links (comma-separated). Treat them like passwords: keep them in .env only.
+    calendar_ics_urls: tuple = tuple(
+        u.strip() for u in os.getenv("IRIN_CALENDAR_ICS_URLS", "").split(",") if u.strip()
+    )
+    weather_lat: str = os.getenv("IRIN_WEATHER_LAT", "")
+    weather_lon: str = os.getenv("IRIN_WEATHER_LON", "")
+    weather_place: str = os.getenv("IRIN_WEATHER_PLACE", "")
+    language: str = os.getenv("IRIN_LANGUAGE", "English")
+
 
 settings = Settings()

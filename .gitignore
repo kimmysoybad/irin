@@ -9,6 +9,9 @@ venv/
 # Local settings and secrets
 .env
 
+# Logs from scheduled runs
+logs/
+
 # Local MongoDB data, if kept inside the repo folder
 data/
 mongo-data/
