@@ -55,6 +55,15 @@ def test_collect_facts_sorts_tasks_and_sources(store):
     assert "meeting link" not in text  # event descriptions never reach the model
 
 
+def test_no_calendar_is_stated_not_guessed(store):
+    no_calendar = dataclasses.replace(TEST_SETTINGS, calendar_ics_urls=())
+    facts = collect_facts(store, no_calendar, NOW, weather_fn=fake_weather, ics_fn=fake_ics)
+    text = facts_to_text(facts)
+    assert "Calendar: not connected" in text
+    assert "no events" not in text
+    assert "events" not in fallback_brief(facts).lower()
+
+
 def test_failing_calendar_is_isolated_and_url_never_shown(store):
     _add_tasks(store)
     facts = collect_facts(store, TEST_SETTINGS, NOW, weather_fn=fake_weather, ics_fn=broken_ics)

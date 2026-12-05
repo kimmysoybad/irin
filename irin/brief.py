@@ -118,6 +118,9 @@ def facts_to_text(facts: dict) -> str:
             lines += [f"- {format_event(e)}" for e in facts["events"]]
         elif "calendar" not in " ".join(facts["unavailable"]):
             lines.append("Calendar today: no events")
+    else:
+        # Say so explicitly, otherwise the model may claim "no events today".
+        lines.append("Calendar: not connected (do not mention events)")
     sections = [
         ("Overdue tasks", facts["tasks_overdue"]),
         ("Tasks due today", facts["tasks_today"]),
